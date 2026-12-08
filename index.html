@@ -6,69 +6,73 @@
   <title>Sonic 1 Modding Workshop</title>
   <style>
     body {
-      margin: 0;
-      font-family: monospace;
-      background: #0d1117;
+      background: #050914;
       color: #e6edf3;
-      padding: 16px;
+      font-family: monospace;
+      margin: 16px;
     }
     .toolbar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 12px;
       align-items: center;
+      margin-bottom: 10px;
     }
     canvas {
-      border: 1px solid #30363d;
-      background: #060b1c;
       display: block;
-      margin-bottom: 12px;
-      cursor: crosshair;
+      border: 1px solid #30363d;
+      margin: 10px 0;
     }
     pre {
-      background: #161b22;
+      background: #0d1117;
       border: 1px solid #30363d;
       padding: 10px;
       white-space: pre-wrap;
     }
+    input, select, button {
+      background: #161b22;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      padding: 4px 8px;
+      font-family: monospace;
+    }
   </style>
 </head>
 <body>
-  <h2>Sonic 1 Modding Workshop</h2>
+  <h1>Sonic 1 Modding Workshop</h1>
 
   <div class="toolbar">
-    <input id="rom-file-input" type="file" accept=".bin,.md,.gen,.smd" />
+    <input id="rom-file-input" type="file" accept=".bin,.md,.smd" />
     <button id="btn-clear-rom" type="button">Unload ROM</button>
     <button id="btn-save-rom" type="button" disabled>Save .BIN ROM</button>
 
-    <label>
-      Tool:
-      <select id="tool-mode-select">
-        <option value="paint">Paint Tile</option>
-        <option value="erase">Erase Tile</option>
-        <option value="object">Place Object</option>
-      </select>
-    </label>
+    <label for="tool-mode-select">Tool:</label>
+    <select id="tool-mode-select">
+      <option value="paint">Paint Tile</option>
+      <option value="erase">Erase Tile</option>
+      <option value="object">Place Object</option>
+    </select>
 
-    <label>
-      Tile ID:
-      <select id="tile-id-select">
-        <option value="1">1 (Grass/Ground)</option>
-        <option value="2">2 (Dirt)</option>
-        <option value="3">3 (Block)</option>
-      </select>
-    </label>
+    <label for="tile-byte-input">Byte (Hex):</label>
+    <input id="tile-byte-input" type="text" value="41" size="4" maxlength="4" />
+
+    <label for="level-rom-offset">Grid Offset (Hex):</label>
+    <input id="level-rom-offset" type="text" value="0200" size="6" maxlength="8" />
 
     <button id="btn-clear-level" type="button">Clear Level</button>
   </div>
 
   <div id="rom-status">Status: NO ROM LOADED (Empty Stage)</div>
-  <canvas id="stage-canvas" width="768" height="256"></canvas>
+
+  <canvas id="stage-canvas" width="1024" height="256"></canvas>
 
   <form id="hex-patch-form" class="toolbar">
-    <label>Hex Offset: <input id="patch-offset" type="text" placeholder="0120" size="8" /></label>
-    <label>Byte (Hex): <input id="patch-value" type="text" placeholder="41" size="6" /></label>
+    <label for="patch-offset">Hex Offset:</label>
+    <input id="patch-offset" type="text" placeholder="0120" size="8" maxlength="8" />
+
+    <label for="patch-value">Byte (Hex):</label>
+    <input id="patch-value" type="text" placeholder="41" size="6" maxlength="4" />
+
     <button type="submit">Apply Byte Patch</button>
   </form>
 
