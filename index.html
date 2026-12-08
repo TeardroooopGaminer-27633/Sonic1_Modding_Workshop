@@ -1,127 +1,80 @@
-<!-- ... existing code ... -->
-      romBuffer: null,
-      romFileName: 'sonic1_rev00.bin',
-      isCustomRom: false
-    };
-
-    function isRomLoaded() {
-      return state.romBuffer instanceof Uint8Array && state.romBuffer.length > 0;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sonic 1 Modding Workshop</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: monospace;
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 16px;
     }
-
-    function setEmptyStageState() {
-      state.tiles = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(0));
-      state.objects = [];
-      state.cameraX = 0;
-      state.titleCardTimer = 0;
-      state.sonic.x = 0;
-      state.sonic.y = 0;
-      state.sonic.vx = 0;
-      state.sonic.vy = 0;
-      state.sonic.rolling = false;
-      state.sonic.spinDashCharge = 0;
-      state.sonic.invulnTimer = 0;
-      state.sonic.animFrame = 0;
-      const posEl = document.getElementById('readoutPos');
-      if (posEl) posEl.textContent = '0000, 0000';
-      refreshObjectListUI();
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
     }
-
-    /* ==========================================================================
-       3. LEVEL GENERATION & OBJECT INITIALIZATION
-       ========================================================================== */
-<!-- ... existing code ... -->
-    function handleUploadedRomFile(file) {
-// ... existing code ...
-          state.romBuffer = bytes;
-          state.romFileName = file.name;
-          state.isCustomRom = true;
-          buildLevelLayout('classic');
-          syncAllInputsFromState();
-          syncRomUiFromBuffer();
-          switchTab('rom');
-          showToast(`Loaded ROM "${file.name}" (${bytes.length.toLocaleString()} bytes)`);
-        } catch (err) {
-          setRomErrorDiagnostic('Parse Exception', err?.message || 'Unable to parse ROM binary data.');
-        }
-      };
-      reader.readAsArrayBuffer(file);
+    canvas {
+      border: 1px solid #30363d;
+      background: #060b1c;
+      display: block;
+      margin-bottom: 12px;
+      cursor: crosshair;
     }
-<!-- ... existing code ... -->
-    function updateSimulation(dt) {
-      if (state.paused || !isRomLoaded()) return;
+    pre {
+      background: #161b22;
+      border: 1px solid #30363d;
+      padding: 10px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <h2>Sonic 1 Modding Workshop</h2>
 
-      if (state.titleCardTimer > 0) {
-<!-- ... existing code ... -->
-    function renderCanvas(timeMs) {
-      const w = canvas.width;
-      const h = canvas.height;
+  <div class="toolbar">
+    <input id="rom-file-input" type="file" accept=".bin,.md,.gen,.smd" />
+    <button id="btn-clear-rom" type="button">Unload ROM</button>
+    <button id="btn-save-rom" type="button" disabled>Save .BIN ROM</button>
 
-      if (!isRomLoaded()) {
-        ctx.fillStyle = '#090b16';
-        ctx.fillRect(0, 0, w, h);
+    <label>
+      Tool:
+      <select id="tool-mode-select">
+        <option value="paint">Paint Tile</option>
+        <option value="erase">Erase Tile</option>
+        <option value="object">Place Object</option>
+      </select>
+    </label>
 
-        ctx.strokeStyle = 'rgba(116, 98, 236, 0.14)';
-        ctx.lineWidth = 1;
-        for (let x = 0; x <= w; x += TILE_SIZE) {
-          ctx.beginPath();
-          ctx.moveTo(x + 0.5, 0);
-          ctx.lineTo(x + 0.5, h);
-          ctx.stroke();
-        }
-        for (let y = 0; y <= h; y += TILE_SIZE) {
-          ctx.beginPath();
-          ctx.moveTo(0, y + 0.5);
-          ctx.lineTo(w, y + 0.5);
-          ctx.stroke();
-        }
+    <label>
+      Tile ID:
+      <select id="tile-id-select">
+        <option value="1">1 (Grass/Ground)</option>
+        <option value="2">2 (Dirt)</option>
+        <option value="3">3 (Block)</option>
+      </select>
+    </label>
 
-        const boxW = Math.min(w - 36, 520);
-        const boxH = 74;
-        const boxX = Math.round((w - boxW) / 2);
-        const boxY = Math.round((h - boxH) / 2);
+    <button id="btn-clear-level" type="button">Clear Level</button>
+  </div>
 
-        ctx.fillStyle = 'rgba(16, 15, 22, 0.9)';
-        ctx.fillRect(boxX, boxY, boxW, boxH);
-        ctx.strokeStyle = '#433d5c';
-        ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
+  <div id="rom-status">Status: NO ROM LOADED (Empty Stage)</div>
+  <canvas id="stage-canvas" width="768" height="256"></canvas>
 
-        ctx.fillStyle = '#f7c948';
-        ctx.font = 'bold 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('NO ROM LOADED — EMPTY STAGE (Upload .bin / .md in ROM tab)', w / 2, boxY + 30);
+  <form id="hex-patch-form" class="toolbar">
+    <label>Hex Offset: <input id="patch-offset" type="text" placeholder="0120" size="8" /></label>
+    <label>Byte (Hex): <input id="patch-value" type="text" placeholder="41" size="6" /></label>
+    <button type="submit">Apply Byte Patch</button>
+  </form>
 
-        ctx.fillStyle = '#9892b0';
-        ctx.font = '12px sans-serif';
-        ctx.fillText('Simulation, tiles, and entities are empty until a ROM file is loaded.', w / 2, boxY + 52);
-        ctx.textAlign = 'left';
+  <pre id="rom-header-info">No ROM data loaded.</pre>
+  <pre id="workshop-log"></pre>
 
-        if (state.paused) {
-          ctx.fillStyle = 'rgba(10, 9, 16, 0.62)';
-          ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = '#fff';
-          ctx.font = '800 20px sans-serif';
-          ctx.fillText('PAUSED', w / 2 - 42, h / 2);
-        }
-        return;
-      }
-
-      const camX = Math.floor(state.cameraX);
-
-      // 1. Sky & Parallax Background
-<!-- ... existing code ... -->
-    document.getElementById('btnResetAll').addEventListener('click', () => applyModPreset('vanilla'));
-
-    function syncAllInputsFromState() {
-<!-- ... existing code ... -->
-    window.addEventListener('load', () => {
-      initDefaultCustomTile();
-      setEmptyStageState();
-      renderPixelEditorGrid();
-      syncAllInputsFromState();
-      syncRomUiFromBuffer();
-      renderHexMemory();
-      requestAnimationFrame(mainLoop);
-    });
-  </script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
