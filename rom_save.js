@@ -1,87 +1,87 @@
-// rom_put.js — ROM file loading, header parsing, and CRC32 for Sonic 1 Modding Workshop
+// rom_save.js — ROM byte patching, checksum recalculation, and .BIN export
 
-export function computeCrc32(bytes) {
-  let crc = 0xFFFFFFFF;
-  for (let i = 0; i < bytes.length; i++) {
-    crc ^= bytes[i];
-    for (let bit = 0; bit < 8; bit++) {
-      const mask = -(crc & 1);
-      crc = (crc >>> 1) ^ (0xEDB88320 & mask);
+import { computeCrc32, parseGenesisHeader } from "./rom_put.js";
+
+export function calculateGenesisChecksum(bytes) {
+  let sum = 0;
+  const start = 0x0200;
+  const limit = bytes.length - (bytes.length % 2);
+  for (let i = start; i < limit; i += 2) {
+    sum = (sum + ((bytes[i] << 8) | bytes[i + 1])) & 0xFFFF;
+  }
+  return sum;
+}
+
+export function applyGenesisChecksum(bytes) {
+  if (!bytes || bytes.length < 0x0190) return 0;
+  const checksum = calculateGenesisChecksum(bytes);
+  bytes[0x018E] = (checksum >>> 8) & 0xFF;
+  bytes[0x018F] = checksum & 0xFF;
+  return checksum;
+}
+
+export function patchRomBytes(state, patches = []) {
+  if (!state.romLoaded || !state.romBytes) {
+    throw new Error("No ROM loaded to patch.");
+  }
+  if (!Array.isArray(patches) || patches.length === 0) {
+    throw new Error("No patches provided.");
+  }
+
+  for (const patch of patches) {
+    const offset = Number(patch?.offset);
+    const value = Number(patch?.value);
+
+    if (!Number.isInteger(offset) || offset < 0 || offset >= state.romBytes.length) {
+      throw new Error(
+        `Offset must be between 0 and 0x${(state.romBytes.length - 1).toString(16).toUpperCase()} (got ${patch?.offset}).`
+      );
     }
+    if (!Number.isInteger(value) || value < 0 || value > 0xFF) {
+      throw new Error(`Byte value must be between 00 and FF (got ${patch?.value}).`);
+    }
+
+    state.romBytes[offset] = value & 0xFF;
   }
-  return (crc ^ 0xFFFFFFFF) >>> 0;
+
+  state.dirty = true;
 }
 
-function readAscii(bytes, start, length) {
-  let out = "";
-  const end = Math.min(bytes.length, start + length);
-  for (let i = start; i < end; i++) {
-    const ch = bytes[i];
-    out += ch >= 32 && ch <= 126 ? String.fromCharCode(ch) : " ";
-  }
-  return out.trimEnd();
-}
-
-export function parseGenesisHeader(bytes) {
-  if (!bytes || bytes.length < 0x200) {
-    return {
-      overseasTitle: "(ROM too short for header)",
-      domesticTitle: "(ROM too short for header)",
-      serialNumber: "(none)",
-      headerChecksum: 0
-    };
+export function saveRomBin(state, options = { fixChecksum: true }, onLog) {
+  if (!state.romLoaded || !state.romBytes) {
+    throw new Error("No ROM loaded to save.");
   }
 
-  return {
-    overseasTitle: readAscii(bytes, 0x0150, 48),
-    domesticTitle: readAscii(bytes, 0x0120, 48),
-    serialNumber: readAscii(bytes, 0x0180, 14),
-    headerChecksum: ((bytes[0x018E] << 8) | bytes[0x018F]) >>> 0
-  };
-}
+  const outputBytes = new Uint8Array(state.romBytes);
+  let newChecksum = ((outputBytes[0x018E] << 8) | outputBytes[0x018F]) & 0xFFFF;
 
-export async function putRomFromFile(file, state, onLog) {
-  if (!file) {
-    throw new Error("No ROM file selected.");
+  if (options?.fixChecksum !== false) {
+    newChecksum = applyGenesisChecksum(outputBytes);
   }
 
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  if (bytes.length === 0) {
-    throw new Error("Selected ROM file is empty.");
-  }
-
-  state.romLoaded = true;
-  state.romFileName = file.name;
-  state.romBytes = bytes;
-  state.romHeader = parseGenesisHeader(bytes);
-  state.romCrc32 = computeCrc32(bytes);
-  state.entities = [];
+  state.romBytes = outputBytes;
+  state.romHeader = parseGenesisHeader(outputBytes);
+  state.romCrc32 = computeCrc32(outputBytes);
   state.dirty = false;
+
+  const baseName = (state.romFileName || "rom").replace(/\.(bin|md|smd)$/i, "");
+  const outName = `${baseName}_modded.bin`;
+
+  const blob = new Blob([outputBytes], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = outName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   onLog?.(
-    `Loaded ROM "${file.name}" (${bytes.length.toLocaleString()} bytes, CRC32: 0x${state.romCrc32
+    `Saved "${outName}" (${outputBytes.length.toLocaleString()} bytes, $018E Checksum: 0x${newChecksum
       .toString(16)
       .toUpperCase()
-      .padStart(8, "0")}).`
+      .padStart(4, "0")}).`
   );
-  return state;
-}
-
-export function clearRomFromApp(state, onLog) {
-  state.romLoaded = false;
-  state.romFileName = null;
-  state.romBytes = null;
-  state.romHeader = null;
-  state.romCrc32 = null;
-  state.entities = [];
-  state.dirty = false;
-  state.level = {
-    width: 64,
-    height: 16,
-    tileSize: 16,
-    romOffset: 0x0200,
-    tiles: new Uint8Array(64 * 16)
-  };
-  onLog?.("Unloaded ROM. Stage reset to empty.");
+  return outName;
 }
